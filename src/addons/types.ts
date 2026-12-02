@@ -23,6 +23,8 @@ export interface AddonPanel {
     /** Stable key, also set as the panel wrapper's data-addon-panel attribute. */
     id: string;
     component: ComponentType<AddonPanelProps>;
+    /** Display name used in the "failed to load" placeholder; falls back to `id`. */
+    title?: string;
     /** Mounts right after the charts of the `signals` with this family (see SignalMeta.family). */
     family?: string;
 }

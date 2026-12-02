@@ -181,7 +181,7 @@ interface DashboardAddons {
   signals?: Readonly<Record<string, SignalMeta>>;  // extra series, keyed by physio_id
 }
 interface SignalMeta { name: string; unit: string; group: string; color: string }
-interface AddonPanel { id: string; component: ComponentType<AddonPanelProps> }
+interface AddonPanel { id: string; title?: string; component: ComponentType<AddonPanelProps> }  // title names the panel if it fails to load
 interface AddonPanelProps { subscribeWaveform: SubscribeWaveform }
 type SubscribeWaveform =
   (ids: readonly string[], listener: (frame: WaveformFrame) => void) => () => void;
