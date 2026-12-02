@@ -26,7 +26,7 @@ bun run lint && bun run test && bun run build
   `VSCC_ADDONS`. Core's community filter (`isCommunitySignal`) stays MMS-only
   except for ids an add-on registers in `signals` (WOR-1104); metadata lookups go
   through `signalMeta()` in `src/data/signalMeta.ts`, never `PHYSIO_META` directly.
-- **Tests** live next to code as `*.test.ts(x)` and run in jsdom. The parsing
+- **Tests** live next to code as `*.test.ts(x)` and run in vitest's `node` environment by default (`vitest.config.ts`); a test that needs a DOM opts in per file with `// @vitest-environment jsdom`. The parsing
   logic in `src/utils/dataParser.ts` (`processRawData`, `selectFreshRecords`) is
   pure — cover new branches there with unit tests.
 
