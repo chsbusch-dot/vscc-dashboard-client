@@ -15,7 +15,13 @@ class PanelBoundary extends Component<{ id: string; children: ReactNode }, { fai
     }
 
     render() {
-        if (this.state.failed) return null;
+        if (this.state.failed) {
+            return (
+                <Box data-addon-panel={this.props.id} data-addon-failed="" role="alert" sx={{ mt: 2, p: 2, border: 1, borderColor: 'divider', borderRadius: 1, color: 'text.secondary', fontSize: '0.875rem' }}>
+                    Panel &quot;{this.props.id}&quot; failed to load.
+                </Box>
+            );
+        }
         return this.props.children;
     }
 }
