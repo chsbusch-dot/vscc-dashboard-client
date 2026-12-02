@@ -12,6 +12,7 @@ import { bandWithGapBreaks, gapLegendFor } from '../utils/seriesAgg';
 import { sciChartWasmConfig } from '../utils/sciChartWasm';
 import { useColorMode } from '../utils/colorMode';
 import { sciChartTheme } from '../utils/sciChartTheme';
+import { respaceBurstX, samplePeriodSec } from '../utils/burstSpacing';
 
 interface AdvancedChartsProps {
     verticalGroup: SciChart.SciChartVerticalGroup;
@@ -25,7 +26,8 @@ interface Gap { start: number; end: number; }
 
 // Utility to safely append only newer, strictly increasing points to avoid SciChart sorting exceptions.
 // Returns the gaps longer than gapSec it detected so the caller can shade them on the trace.
-const appendSafe = (series: SciChart.XyDataSeries | undefined, xArr: number[], yArr: (number | null)[], gapSec: number): Gap[] => {
+const appendSafe = (series: SciChart.XyDataSeries | undefined, xArr: number[], yArr: (number | null)[], gapSec: number, channel?: string): Gap[] => {
+    const stepSec = samplePeriodSec(channel);
     const gaps: Gap[] = [];
     if (!series) return gaps;
     const count = series.count();
@@ -37,14 +39,13 @@ const appendSafe = (series: SciChart.XyDataSeries | undefined, xArr: number[], y
         let x = xArr[i];
 
         if (x <= lastX) {
-            if (lastX - x < 1.0) {
-                // VSCapture outputs multiple points per packet with the identical timestamp.
-                // We space them out by ~10ms (assuming ~100Hz standard waveform rate)
-                // to reconstruct the continuous signal and satisfy SciChart's strict ascending rule.
-                x = lastX + 0.010;
-            } else {
-                continue; // Old out-of-order data, drop it
-            }
+            // VSCapture outputs multiple points per packet with the identical timestamp.
+            // Space them one channel sample period apart (ECG 2.001 ms, pleth 8.004 ms,
+            // resp 16.008 ms; 10 ms for unknown channels) to reconstruct the continuous
+            // signal and satisfy SciChart's strict ascending rule.
+            const respaced = respaceBurstX(lastX, x, stepSec);
+            if (respaced === null) continue; // Old out-of-order data, drop it
+            x = respaced;
         }
 
         // Gap Rule: Break the line visually if signal was lost for > gapSec
@@ -330,7 +331,7 @@ const AdvancedCharts: React.FC<AdvancedChartsProps> = ({ verticalGroup, showRawP
 
                 const existingPleth = dataRef.current['NOM_PLETH'];
                 if (existingPleth && existingPleth.x.length > 0) {
-                    shadeGaps(gapStateRef.current.rawPleth, appendSafe(dataSeries, existingPleth.x, existingPleth.y, gapBreakSecRef.current));
+                    shadeGaps(gapStateRef.current.rawPleth, appendSafe(dataSeries, existingPleth.x, existingPleth.y, gapBreakSecRef.current, 'pleth'));
                 }
 
                 sciChartSurface.renderableSeries.add(new SciChart.FastLineRenderableSeries(wasmContext, {
@@ -385,7 +386,7 @@ const AdvancedCharts: React.FC<AdvancedChartsProps> = ({ verticalGroup, showRawP
                 if (existingEcg && hasBand(existingEcg)) {
                     shadeGaps(gapStateRef.current.rawEcg, appendBandSafe(bandSeries, existingEcg.x, existingEcg.lo, existingEcg.hi, gapBreakSecRef.current));
                 } else if (existingEcg && existingEcg.x.length > 0) {
-                    shadeGaps(gapStateRef.current.rawEcg, appendSafe(dataSeries, existingEcg.x, existingEcg.y, gapBreakSecRef.current));
+                    shadeGaps(gapStateRef.current.rawEcg, appendSafe(dataSeries, existingEcg.x, existingEcg.y, gapBreakSecRef.current, 'ecg'));
                 }
 
                 const ecgColor = getClinicalColor('NOM_ECG_ELEC_POTL_II');
@@ -444,7 +445,7 @@ const AdvancedCharts: React.FC<AdvancedChartsProps> = ({ verticalGroup, showRawP
 
                 const existingResp = dataRef.current['NOM_RESP'];
                 if (existingResp && existingResp.x.length > 0) {
-                    shadeGaps(gapStateRef.current.rawResp, appendSafe(dataSeries, existingResp.x, existingResp.y, gapBreakSecRef.current));
+                    shadeGaps(gapStateRef.current.rawResp, appendSafe(dataSeries, existingResp.x, existingResp.y, gapBreakSecRef.current, 'resp'));
                 }
 
                 sciChartSurface.renderableSeries.add(new SciChart.FastLineRenderableSeries(wasmContext, {
@@ -556,7 +557,7 @@ const AdvancedCharts: React.FC<AdvancedChartsProps> = ({ verticalGroup, showRawP
             // --- UPDATE PHYSIO ID FOR PLETH ---
             const plethData = updateMap['NOM_PLETH'];
             if (plethData && dataSeriesRefs.current.rawPleth) {
-                shadeGaps(gapStateRef.current.rawPleth, appendSafe(dataSeriesRefs.current.rawPleth, plethData.x, plethData.y, gapBreakSecRef.current));
+                shadeGaps(gapStateRef.current.rawPleth, appendSafe(dataSeriesRefs.current.rawPleth, plethData.x, plethData.y, gapBreakSecRef.current, 'pleth'));
             }
 
             // --- Append ECG data ---
@@ -564,13 +565,13 @@ const AdvancedCharts: React.FC<AdvancedChartsProps> = ({ verticalGroup, showRawP
             if (ecgData && hasBand(ecgData) && ecgBandRef.current) {
                 shadeGaps(gapStateRef.current.rawEcg, appendBandSafe(ecgBandRef.current, ecgData.x, ecgData.lo, ecgData.hi, gapBreakSecRef.current));
             } else if (ecgData && dataSeriesRefs.current.rawEcg) {
-                shadeGaps(gapStateRef.current.rawEcg, appendSafe(dataSeriesRefs.current.rawEcg, ecgData.x, ecgData.y, gapBreakSecRef.current));
+                shadeGaps(gapStateRef.current.rawEcg, appendSafe(dataSeriesRefs.current.rawEcg, ecgData.x, ecgData.y, gapBreakSecRef.current, 'ecg'));
             }
 
             // --- Append RESP data ---
             const respData = updateMap['NOM_RESP'];
             if (respData && dataSeriesRefs.current.rawResp) {
-                shadeGaps(gapStateRef.current.rawResp, appendSafe(dataSeriesRefs.current.rawResp, respData.x, respData.y, gapBreakSecRef.current));
+                shadeGaps(gapStateRef.current.rawResp, appendSafe(dataSeriesRefs.current.rawResp, respData.x, respData.y, gapBreakSecRef.current, 'resp'));
             }
 
             // Data-driven scroll for non-live sources (file replay / URL): the
