@@ -28,6 +28,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import QueryStatsIcon from '@mui/icons-material/QueryStats';
 import SaveAltIcon from '@mui/icons-material/SaveAlt';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import StopIcon from '@mui/icons-material/Stop';
 import SessionQualityDialog from './SessionQualityDialog';
 import { useDashboard } from '../data/DashboardContext';
 import {
@@ -38,6 +39,7 @@ import {
     patchSession,
     sessionDownloadUrl,
     sessionsDownloadAllUrl,
+    stopSession,
     type SessionInfo,
     type SessionSignals,
 } from '../data/sessionsApi';
@@ -70,6 +72,8 @@ interface SessionRowProps {
     onDownload: (session: SessionInfo) => void;
     onQuality: (session: SessionInfo) => void;
     onDeleteRequest: (session: SessionInfo) => void;
+    /** Only rendered for the recording session (WOR-1035) */
+    onStopRequest: (session: SessionInfo) => void;
     onPatched: (updated: SessionInfo) => void;
     onError: (message: string) => void;
 }
@@ -86,6 +90,7 @@ const SessionRow: React.FC<SessionRowProps> = ({
     onDownload,
     onQuality,
     onDeleteRequest,
+    onStopRequest,
     onPatched,
     onError,
 }) => {
@@ -181,6 +186,21 @@ const SessionRow: React.FC<SessionRowProps> = ({
                     )}
                 </Stack>
                 <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+                    {session.recording && (
+                        <Tooltip title="Stop recording">
+                            <span>
+                                <IconButton
+                                    size="small"
+                                    color="error"
+                                    aria-label={`Stop recording session ${session.id}`}
+                                    disabled={anyBusy}
+                                    onClick={() => onStopRequest(session)}
+                                >
+                                    <StopIcon fontSize="small" />
+                                </IconButton>
+                            </span>
+                        </Tooltip>
+                    )}
                     <Tooltip title="Load into charts">
                         <span>
                             <IconButton
@@ -281,6 +301,7 @@ const SessionsDrawer: React.FC<SessionsDrawerProps> = ({ open, onClose }) => {
     const [busySessionId, setBusySessionId] = useState<number | null>(null);
     const [creatingSession, setCreatingSession] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState<SessionInfo | null>(null);
+    const [confirmStop, setConfirmStop] = useState<SessionInfo | null>(null);
     const [qualityFor, setQualityFor] = useState<SessionInfo | null>(null);
     const [snack, setSnack] = useState<SnackState | null>(null);
     const [snackOpen, setSnackOpen] = useState(false);
@@ -418,6 +439,25 @@ const SessionsDrawer: React.FC<SessionsDrawerProps> = ({ open, onClose }) => {
         }
     };
 
+    const handleStopConfirmed = async () => {
+        const session = confirmStop;
+        setConfirmStop(null);
+        if (!session) return;
+        setBusySessionId(session.id);
+        try {
+            const stopped = await stopSession(session.id);
+            // A poll answered before the stop committed would show REC again
+            listGate.invalidate();
+            setSessions(prev => prev.map(s => (s.id === stopped.id ? stopped : s)));
+            showSnack({ severity: 'success', message: `Stopped recording session #${session.id}` });
+        } catch (err) {
+            showSnack({ severity: 'error', message: `Stop failed for session #${session.id}: ${errorMessage(err)}` });
+        } finally {
+            setBusySessionId(null);
+            void refresh();
+        }
+    };
+
     const handleDeleteConfirmed = async () => {
         const session = confirmDelete;
         setConfirmDelete(null);
@@ -518,6 +558,7 @@ const SessionsDrawer: React.FC<SessionsDrawerProps> = ({ open, onClose }) => {
                                     onDownload={handleDownload}
                                     onQuality={setQualityFor}
                                     onDeleteRequest={setConfirmDelete}
+                                    onStopRequest={setConfirmStop}
                                     onPatched={handlePatched}
                                     onError={(message) => showSnack({ severity: 'error', message })}
                                 />
@@ -528,6 +569,22 @@ const SessionsDrawer: React.FC<SessionsDrawerProps> = ({ open, onClose }) => {
             </Drawer>
 
             <SessionQualityDialog session={qualityFor} onClose={() => setQualityFor(null)} />
+
+            <Dialog open={confirmStop !== null} onClose={() => setConfirmStop(null)}>
+                <DialogTitle>Stop recording session #{confirmStop?.id}?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        The session ends now and keeps its data. The monitor stays connected; use
+                        New session to start recording again.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setConfirmStop(null)}>Cancel</Button>
+                    <Button color="error" variant="contained" onClick={() => { void handleStopConfirmed(); }}>
+                        Stop recording
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             <Dialog open={confirmDelete !== null} onClose={() => setConfirmDelete(null)}>
                 <DialogTitle>Delete session #{confirmDelete?.id}?</DialogTitle>

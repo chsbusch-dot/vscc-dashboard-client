@@ -175,6 +175,24 @@ export const createSession = (label?: string): Promise<SessionInfo> =>
         label === undefined ? { method: 'POST' } : jsonInit('POST', { label })
     );
 
+/**
+ * POST /api/sessions/{id}/stop — ends a recording session now (sets ended_at)
+ * and returns it. The backend answers HTTP 200 with `{ ok: false, error }` when
+ * it refuses (unknown id, already stopped); that is thrown as an Error. The
+ * monitor keeps sending: only the session boundary moves, and the worker holds
+ * off auto-opening a new session until the next data gap or manual start.
+ */
+export async function stopSession(id: number): Promise<SessionInfo> {
+    const body = await request<SessionInfo | { ok: false; error?: string }>(
+        `/api/sessions/${id}/stop`,
+        { method: 'POST' }
+    );
+    if ('ok' in body && body.ok === false) {
+        throw new Error(body.error ?? `Could not stop session #${id}`);
+    }
+    return body as SessionInfo;
+}
+
 /** GET /api/sessions/{id}/signals — physio_id lists present in the session. */
 export const fetchSessionSignals = (id: number): Promise<SessionSignals> =>
     request<SessionSignals>(`/api/sessions/${id}/signals`);
