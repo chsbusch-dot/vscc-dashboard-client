@@ -18,7 +18,8 @@ describe('add-on panel error boundaries', () => {
     it('keeps rendering a sibling when one panel throws', () => {
         const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
         const { container } = render(<AddonPanels />);
-        expect(container.querySelector('[data-addon-panel="boom"]')).toBeNull();
+        const slot = container.querySelector('[data-addon-panel="boom"]');
+        expect(slot?.textContent).toContain('Panel "boom" failed to load');
         expect(container.querySelector('[data-addon-panel="fine"]')?.textContent).toBe('still here');
         expect(spy.mock.calls.some(c => String(c[0]).includes('"boom" crashed'))).toBe(true);
         spy.mockRestore();
