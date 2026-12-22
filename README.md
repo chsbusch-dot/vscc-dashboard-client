@@ -3,6 +3,8 @@
 The web frontend of **VSCC** (*VitalSignsCapture + Charts*) — live charting,
 session recording, and data export for patient-monitor telemetry.
 
+VSCC is maintained by [Inoculis LLC](https://inoculis.com).
+
 > [!WARNING]
 > **Research and education use only — not a medical device.**
 > This software is not cleared or approved for clinical use and must never be used
